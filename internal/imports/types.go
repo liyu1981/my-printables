@@ -25,6 +25,7 @@ type RemoteFile struct {
 	SizeBytes int64
 	Format    string
 	Kind      string // model, image, attachment, archive
+	Auth      bool   // send the provider bearer token when downloading
 }
 
 // RemoteImage is a gallery image exposed by a provider.
@@ -113,6 +114,7 @@ var (
 	ErrUnsupportedURL = newError("unsupported_url", "Paste a Printables or Thingiverse model link.", 400)
 	ErrNotFound       = newError("not_found", "That model could not be found or is not public.", 404)
 	ErrTokenRequired  = newError("thingiverse_token_required", "Thingiverse needs your API token before it can be imported.", 400)
+	ErrTokenInvalid   = newError("thingiverse_token_invalid", "Thingiverse rejected the saved token. Enter a new one.", 401)
 	ErrNoFiles        = newError("no_files", "No supported 3D files were found on that model.", 400)
 	ErrBlocked        = newError("provider_blocked", "The provider blocked this request. Try again later.", 502)
 	ErrRateLimited    = newError("provider_rate_limited", "The provider is rate-limiting requests. Wait a moment and retry.", 429)

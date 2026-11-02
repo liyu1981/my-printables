@@ -47,4 +47,18 @@ func TestImportPreviewValidation(t *testing.T) {
 	if errBody["code"] != "unsupported_url" {
 		t.Fatalf("unexpected error: %v", body)
 	}
+
+	status, body = admin.request(http.MethodPost, "/api/import/preview", map[string]any{"url": "https://www.thingiverse.com/thing:42"})
+	if status != http.StatusBadRequest {
+		t.Fatalf("thingiverse without token status = %d: %v", status, body)
+	}
+	errBody, _ = body["error"].(map[string]any)
+	if errBody["code"] != "thingiverse_token_required" {
+		t.Fatalf("unexpected thingiverse error: %v", body)
+	}
+
+	status, body = admin.request(http.MethodGet, "/api/provider-credentials/thingiverse", nil)
+	if status != http.StatusOK || body["configured"] != false {
+		t.Fatalf("credential status = %d: %v", status, body)
+	}
 }

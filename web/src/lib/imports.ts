@@ -87,6 +87,8 @@ export type ThingiverseCredential = {
   last4?: string
   lastVerifiedAt?: number | null
   invalidAt?: number | null
+  verified?: boolean
+  warning?: string
 }
 
 export function providerLabel(provider?: string): string {

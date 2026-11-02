@@ -23,6 +23,9 @@ func (s *Server) mountImports(api chi.Router) {
 		p.Post("/imports/{id}/retry", s.handleRetryImport)
 		p.Delete("/imports/{id}", s.handleCancelImport)
 		p.Get("/models/{id}/import", s.handleGetModelImport)
+		p.Get("/provider-credentials/thingiverse", s.handleGetThingiverseCredential)
+		p.Put("/provider-credentials/thingiverse", s.handleSaveThingiverseCredential)
+		p.Delete("/provider-credentials/thingiverse", s.handleDeleteThingiverseCredential)
 	})
 }
 
@@ -119,6 +122,41 @@ func (s *Server) handleCancelImport(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, u.ID, "import.canceled", "model", job.ModelID, jsonMap(map[string]any{"jobId": job.ID}))
 	writeJSON(w, http.StatusOK, map[string]any{"job": job})
+}
+
+func (s *Server) handleGetThingiverseCredential(w http.ResponseWriter, r *http.Request) {
+	status, err := s.imp.ThingiverseCredentialStatus(r.Context(), currentUser(r).ID)
+	if err != nil {
+		writeImportErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleSaveThingiverseCredential(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Token string `json:"token"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		writeErr(w, http.StatusBadRequest, "bad_request", "Invalid request.")
+		return
+	}
+	status, err := s.imp.SaveThingiverseToken(r.Context(), currentUser(r).ID, in.Token)
+	if err != nil {
+		writeImportErr(w, err)
+		return
+	}
+	s.audit(r, currentUser(r).ID, "provider_credential.saved", "provider", "thingiverse", `{}`)
+	writeJSON(w, http.StatusOK, status)
+}
+
+func (s *Server) handleDeleteThingiverseCredential(w http.ResponseWriter, r *http.Request) {
+	if err := s.imp.DeleteThingiverseToken(r.Context(), currentUser(r).ID); err != nil {
+		writeImportErr(w, err)
+		return
+	}
+	s.audit(r, currentUser(r).ID, "provider_credential.deleted", "provider", "thingiverse", `{}`)
+	writeJSON(w, http.StatusOK, map[string]any{"configured": false})
 }
 
 func writeImportErr(w http.ResponseWriter, err error) {

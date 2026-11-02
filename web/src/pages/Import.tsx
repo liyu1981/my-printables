@@ -36,7 +36,7 @@ export function Import() {
     try {
       setPreview(await previewImport(url.trim(), auth.csrf))
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'thingiverse_token_required') {
+      if (err instanceof ApiError && (err.code === 'thingiverse_token_required' || err.code === 'thingiverse_token_invalid')) {
         setTokenNeeded(true)
         setError(err.message)
       } else {

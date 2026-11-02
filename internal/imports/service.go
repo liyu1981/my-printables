@@ -37,6 +37,16 @@ type State struct {
 	Model  *store.Model       `json:"model"`
 }
 
+// CredentialStatus is the safe, non-secret view of a provider credential.
+type CredentialStatus struct {
+	Configured     bool   `json:"configured"`
+	Last4          string `json:"last4,omitempty"`
+	LastVerifiedAt *int64 `json:"lastVerifiedAt"`
+	InvalidAt      *int64 `json:"invalidAt"`
+	Verified       bool   `json:"verified"`
+	Warning        string `json:"warning,omitempty"`
+}
+
 // Service owns provider adapters and the background import worker.
 type Service struct {
 	cfg       *config.Config
@@ -139,6 +149,10 @@ func (s *Service) resolve(ctx context.Context, userID, rawURL string) (Provider,
 	defer cancel()
 	rm, err := provider.Fetch(fetchCtx, ref, creds)
 	if err != nil {
+		if errors.Is(err, ErrTokenInvalid) || errors.Is(err, ErrUnauthorized) {
+			s.markCredentialInvalid(ctx, userID)
+			return nil, Ref{}, nil, "", "", ErrTokenInvalid
+		}
 		return nil, Ref{}, nil, "", "", normalizeProviderError(err)
 	}
 	if !rm.License.ImportAllowed {
@@ -408,6 +422,9 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 	rm, err := provider.Fetch(fetchCtx, ref, creds)
 	fetchCancel()
 	if err != nil {
+		if errors.Is(err, ErrTokenInvalid) || errors.Is(err, ErrUnauthorized) {
+			s.markCredentialInvalid(context.Background(), job.OwnerID)
+		}
 		fail(errorCode(err), errorMessage(err))
 		return
 	}
@@ -416,11 +433,19 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 		return
 	}
 	files := s.filterFiles(rm.Files)
-	if len(files) == 0 {
+	var modelFiles, attachmentFiles []RemoteFile
+	for _, f := range files {
+		if f.Kind == "attachment" {
+			attachmentFiles = append(attachmentFiles, f)
+		} else {
+			modelFiles = append(modelFiles, f)
+		}
+	}
+	if len(modelFiles) == 0 {
 		fail("no_files", "No supported 3D files were found.")
 		return
 	}
-	total := len(files) + len(rm.Images)
+	total := len(modelFiles) + len(attachmentFiles) + len(rm.Images)
 	_ = s.st.UpdateImportJob(ctx, job.ID, map[string]any{"stage": "downloading", "total_files": total})
 	staging := filepath.Join(s.cfg.DataDir, "tmp", "import-"+job.ID)
 	if err := os.MkdirAll(staging, 0o750); err != nil {
@@ -437,12 +462,12 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 	maxFile := s.maxFileBytes()
 	maxTotal := s.maxTotalBytes()
 	headers := map[string]string{"Referer": rm.SourceURL}
-	for _, f := range files {
+	for _, f := range modelFiles {
 		if s.jobCanceled(ctx, job.ID) {
 			return
 		}
 		if f.Kind == "archive" {
-			paths, size, err := s.downloadArchive(ctx, staging, f, headers, maxFile)
+			paths, size, err := s.downloadArchive(ctx, staging, f, fileHeaders(headers, f, creds), maxFile)
 			if err != nil {
 				fail(errorCode(err), errorMessage(err))
 				return
@@ -458,7 +483,7 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 			}
 			continue
 		}
-		size, err := s.storeRemoteModelFile(ctx, job, model, f, staging, headers, maxFile, sortOrder, firstFile)
+		size, err := s.storeRemoteModelFile(ctx, job, model, f, staging, fileHeaders(headers, f, creds), maxFile, sortOrder, firstFile)
 		if err != nil {
 			fail(errorCode(err), errorMessage(err))
 			return
@@ -471,6 +496,19 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 			fail("import_too_large", "The imported files exceed the configured import size limit.")
 			return
 		}
+		_ = s.st.UpdateImportJob(ctx, job.ID, map[string]any{"completed_files": completed, "bytes_done": bytesDone})
+	}
+	for _, f := range attachmentFiles {
+		if s.jobCanceled(ctx, job.ID) {
+			return
+		}
+		size, err := s.storeRemoteAttachment(ctx, job, model, f, staging, fileHeaders(headers, f, creds), maxFile)
+		if err != nil {
+			s.log.Warn("import attachment skipped", "job", job.ID, "error", err)
+			continue
+		}
+		completed++
+		bytesDone += size
 		_ = s.st.UpdateImportJob(ctx, job.ID, map[string]any{"completed_files": completed, "bytes_done": bytesDone})
 	}
 	if len(rm.Images) > 0 {
@@ -573,6 +611,40 @@ func (s *Service) storeRemoteImage(ctx context.Context, job store.ImportJob, mod
 	if err := s.st.AddImage(ctx, store.ModelImage{
 		ID: imageID, ModelID: model.ID, OriginalPath: rel(res.OriginalPath), LargePath: rel(res.LargePath),
 		ThumbPath: rel(res.ThumbPath), Width: res.Width, Height: res.Height, Kind: "upload", SortOrder: sortOrder,
+	}); err != nil {
+		return 0, err
+	}
+	return size, nil
+}
+
+func (s *Service) storeRemoteAttachment(ctx context.Context, job store.ImportJob, model store.Model, f RemoteFile, staging string, headers map[string]string, maxFile int64) (int64, error) {
+	dlCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	path, size, sum, contentType, err := s.client.DownloadToTemp(dlCtx, staging, f.URL, headers, min64(maxFile, 50<<20))
+	if err != nil {
+		return 0, err
+	}
+	defer os.Remove(path)
+	name := EnsureExtension(f.Name, contentType)
+	ext := strings.ToLower(filepath.Ext(name))
+	if !attachmentExt[ext] {
+		return 0, errors.New("unsupported attachment type")
+	}
+	attachmentID := store.NewID()
+	rel := s.fs.Rel("media", "models", model.ID, "attachments", attachmentID+ext)
+	if err := s.fs.EnsureDir(s.fs.Rel("media", "models", model.ID, "attachments")); err != nil {
+		return 0, err
+	}
+	abs, err := s.fs.Abs(rel)
+	if err != nil {
+		return 0, err
+	}
+	if err := os.Rename(path, abs); err != nil {
+		return 0, err
+	}
+	if err := s.st.AddAttachment(ctx, store.ModelAttachment{
+		ID: attachmentID, ModelID: model.ID, Filename: name, MimeType: attachmentMime(ext),
+		SizeBytes: size, SHA256: sum, SortOrder: 0, StorageRel: rel,
 	}); err != nil {
 		return 0, err
 	}
@@ -760,7 +832,7 @@ func (s *Service) credentialsFor(ctx context.Context, userID, provider string) (
 		return Credentials{}, ErrTokenRequired
 	}
 	if cred.InvalidAt != nil {
-		return Credentials{}, ErrTokenRequired
+		return Credentials{}, ErrTokenInvalid
 	}
 	plain, err := s.creds.Decrypt(cred.Ciphertext, cred.Nonce)
 	if err != nil {
@@ -773,10 +845,123 @@ func (s *Service) credentialsFor(ctx context.Context, userID, provider string) (
 	return Credentials{ThingiverseToken: token}, nil
 }
 
+// ThingiverseCredentialStatus returns a non-secret view of the saved token.
+func (s *Service) ThingiverseCredentialStatus(ctx context.Context, userID string) (CredentialStatus, error) {
+	if s.credErr != nil {
+		return CredentialStatus{}, newError("credentials_unavailable", "Provider credentials are unavailable.", 500)
+	}
+	cred, err := s.st.ProviderCredential(ctx, userID, ProviderThingiverse)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return CredentialStatus{Configured: false}, nil
+		}
+		return CredentialStatus{}, err
+	}
+	plain, err := s.creds.Decrypt(cred.Ciphertext, cred.Nonce)
+	if err != nil {
+		return CredentialStatus{}, newError("credentials_unavailable", "Could not read the saved Thingiverse token.", 500)
+	}
+	return CredentialStatus{
+		Configured: true, Last4: last4(string(plain)),
+		LastVerifiedAt: cred.LastVerifiedAt, InvalidAt: cred.InvalidAt,
+	}, nil
+}
+
+// SaveThingiverseToken validates the token when possible, then stores it encrypted.
+func (s *Service) SaveThingiverseToken(ctx context.Context, userID, token string) (CredentialStatus, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		if err := s.DeleteThingiverseToken(ctx, userID); err != nil {
+			return CredentialStatus{}, err
+		}
+		return CredentialStatus{Configured: false}, nil
+	}
+	if s.credErr != nil {
+		return CredentialStatus{}, newError("credentials_unavailable", "Provider credentials are unavailable.", 500)
+	}
+	verified := false
+	var warning string
+	provider, ok := s.providers[ProviderThingiverse].(*ThingiverseProvider)
+	if ok {
+		checkCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		_, err := provider.ValidateToken(checkCtx, token)
+		cancel()
+		switch {
+		case err == nil:
+			verified = true
+		case errors.Is(err, ErrTokenInvalid):
+			return CredentialStatus{}, ErrTokenInvalid
+		default:
+			warning = "The token was saved, but it could not be verified right now. It will be used on the next import."
+		}
+	}
+	ciphertext, nonce, err := s.creds.Encrypt([]byte(token))
+	if err != nil {
+		return CredentialStatus{}, newError("credentials_unavailable", "Could not encrypt the Thingiverse token.", 500)
+	}
+	now := time.Now().Unix()
+	var verifiedAt *int64
+	if verified {
+		verifiedAt = &now
+	}
+	cred := store.ProviderCredential{
+		UserID: userID, Provider: ProviderThingiverse, Ciphertext: ciphertext, Nonce: nonce,
+		KeyVersion: s.creds.Version(), LastVerifiedAt: verifiedAt,
+	}
+	if err := s.st.SetProviderCredential(ctx, cred); err != nil {
+		return CredentialStatus{}, err
+	}
+	return CredentialStatus{Configured: true, Last4: last4(token), LastVerifiedAt: verifiedAt, Verified: verified, Warning: warning}, nil
+}
+
+// DeleteThingiverseToken removes the saved token.
+func (s *Service) DeleteThingiverseToken(ctx context.Context, userID string) error {
+	return s.st.DeleteProviderCredential(ctx, userID, ProviderThingiverse)
+}
+
+func (s *Service) markCredentialInvalid(ctx context.Context, userID string) {
+	if s.credErr != nil {
+		return
+	}
+	cred, err := s.st.ProviderCredential(ctx, userID, ProviderThingiverse)
+	if err != nil {
+		return
+	}
+	now := time.Now().Unix()
+	cred.InvalidAt = &now
+	_ = s.st.SetProviderCredential(ctx, cred)
+}
+
+func last4(s string) string {
+	if len(s) <= 4 {
+		return s
+	}
+	return s[len(s)-4:]
+}
+
+func fileHeaders(base map[string]string, f RemoteFile, creds Credentials) map[string]string {
+	if !f.Auth || creds.ThingiverseToken == "" {
+		return base
+	}
+	out := make(map[string]string, len(base)+1)
+	for k, v := range base {
+		out[k] = v
+	}
+	out["Authorization"] = "Bearer " + creds.ThingiverseToken
+	return out
+}
+
 func (s *Service) filterFiles(files []RemoteFile) []RemoteFile {
 	allowed := s.allowedFormats()
 	out := make([]RemoteFile, 0, len(files))
 	for _, f := range files {
+		if f.Kind == "attachment" {
+			out = append(out, f)
+			if len(out) >= s.maxFiles() {
+				break
+			}
+			continue
+		}
 		if f.Kind == "archive" {
 			out = append(out, f)
 			if len(out) >= s.maxFiles() {

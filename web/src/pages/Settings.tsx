@@ -6,6 +6,7 @@ import { authAtom } from '../atoms/auth'
 import { ErrorBox, Field, SuccessBox, TextArea, TextInput } from '../components/Form'
 import { ApiError, api, del, formatDate, patch, post, type User } from '../lib/api'
 import { FolderImport } from '../components/FolderImport'
+import { deleteThingiverseToken, getThingiverseCredential, saveThingiverseToken, type ThingiverseCredential } from '../lib/imports'
 
 type APIKey = { id: string; name: string; prefix: string; createdAt: number; lastUsedAt: number | null }
 
@@ -27,6 +28,11 @@ export function Settings() {
   const [keyMsg, setKeyMsg] = useState('')
   const [keyBusy, setKeyBusy] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [thingiverse, setThingiverse] = useState<ThingiverseCredential | null>(null)
+  const [thingiverseToken, setThingiverseToken] = useState('')
+  const [thingiverseMsg, setThingiverseMsg] = useState('')
+  const [thingiverseErr, setThingiverseErr] = useState('')
+  const [thingiverseBusy, setThingiverseBusy] = useState(false)
 
   useEffect(() => {
     if (!auth.user) return
@@ -41,6 +47,11 @@ export function Settings() {
   useEffect(() => {
     if (!auth.user) return
     api<{ items: APIKey[] }>('/api/auth/api-keys').then((r) => setAPIKeys(r.items)).catch(() => setKeyErr('Could not load API keys.'))
+  }, [auth.user?.id])
+
+  useEffect(() => {
+    if (!auth.user) return
+    getThingiverseCredential().then(setThingiverse).catch(() => {})
   }, [auth.user?.id])
 
   if (!auth.user) return null
@@ -116,6 +127,31 @@ export function Settings() {
     await navigator.clipboard?.writeText(newKey)
     setCopied(true)
     window.setTimeout(() => setCopied(false), 2000)
+  }
+
+  async function saveThingiverse(e: React.FormEvent) {
+    e.preventDefault()
+    if (!thingiverseToken.trim()) return
+    setThingiverseBusy(true); setThingiverseErr(''); setThingiverseMsg('')
+    try {
+      const next = await saveThingiverseToken(thingiverseToken.trim(), auth.csrf)
+      setThingiverse(next)
+      setThingiverseToken('')
+      setThingiverseMsg(next.verified ? 'Thingiverse token saved and verified.' : (next.warning || 'Thingiverse token saved.'))
+    } catch (err) {
+      setThingiverseErr(err instanceof ApiError ? err.message : 'Could not save the Thingiverse token.')
+    } finally { setThingiverseBusy(false) }
+  }
+
+  async function removeThingiverse() {
+    if (!confirm('Remove the saved Thingiverse token? Thingiverse imports will stop until you add a new one.')) return
+    setThingiverseBusy(true); setThingiverseErr(''); setThingiverseMsg('')
+    try {
+      setThingiverse(await deleteThingiverseToken(auth.csrf))
+      setThingiverseMsg('Thingiverse token removed.')
+    } catch (err) {
+      setThingiverseErr(err instanceof ApiError ? err.message : 'Could not remove the Thingiverse token.')
+    } finally { setThingiverseBusy(false) }
   }
 
   async function resend() {
@@ -206,6 +242,33 @@ export function Settings() {
           ))}
           {apiKeys.length === 0 && <p className="p-4 text-xs text-muted">No API keys yet.</p>}
         </div>
+      </section>
+
+      <section className="card-line mt-6 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold text-ink"><KeyRound className="h-4 w-4 text-brand" /> Thingiverse import token</h2>
+            <p className="mt-1 text-xs leading-5 text-muted">
+              Thingiverse requires your own App Token for imports. Create one at{' '}
+              <a href="https://www.thingiverse.com/apps/create" target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-strong hover:underline">thingiverse.com/apps/create</a>.
+              The token is stored encrypted and is only used for your imports.
+            </p>
+          </div>
+          {thingiverse?.configured && (
+            <div className="border border-success/40 bg-success/5 px-3 py-2 text-[11px] leading-5 text-ink">
+              <p className="font-bold">Connected · token …{thingiverse.last4}</p>
+              {thingiverse.lastVerifiedAt ? <p className="text-muted">Verified {formatDate(thingiverse.lastVerifiedAt)}</p> : <p className="text-muted">Saved but not verified yet</p>}
+              {thingiverse.invalidAt && <p className="font-semibold text-danger">Last used token was rejected. Add a new one.</p>}
+            </div>
+          )}
+        </div>
+        <ErrorBox>{thingiverseErr}</ErrorBox>
+        <SuccessBox>{thingiverseMsg}</SuccessBox>
+        <form onSubmit={saveThingiverse} className="mt-4 flex flex-wrap items-end gap-2">
+          <Field label={thingiverse?.configured ? 'Replace token' : 'App Token'}><TextInput type="password" value={thingiverseToken} onChange={(e) => setThingiverseToken(e.target.value)} placeholder="Paste the App Token" autoComplete="off" className="!w-72" /></Field>
+          <button className="btn-primary" disabled={thingiverseBusy || !thingiverseToken.trim()}>{thingiverseBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save token'}</button>
+          {thingiverse?.configured && <button type="button" className="btn-secondary" onClick={removeThingiverse} disabled={thingiverseBusy}><Trash2 className="h-4 w-4" /> Remove</button>}
+        </form>
       </section>
 
       <FolderImport />

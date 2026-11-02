@@ -112,3 +112,38 @@ func TestServiceImportsModel(t *testing.T) {
 		t.Fatalf("stored file: %q %v", data, err)
 	}
 }
+
+func TestThingiverseCredentialRoundTrip(t *testing.T) {
+	svc, _, userID := newTestService(t)
+	tp := svc.providers[ProviderThingiverse].(*ThingiverseProvider)
+	tp.client = NewSafeClientWithRoundTripper(roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "/users/me") {
+			return jsonResponse(`{"name":"Maker","username":"maker"}`), nil
+		}
+		return jsonResponse(`{}`), nil
+	}))
+	status, err := svc.SaveThingiverseToken(context.Background(), userID, "secret-token-1234")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !status.Configured || !status.Verified || status.Last4 != "1234" {
+		t.Fatalf("unexpected status: %+v", status)
+	}
+	creds, err := svc.credentialsFor(context.Background(), userID, ProviderThingiverse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if creds.ThingiverseToken != "secret-token-1234" {
+		t.Fatalf("token did not round-trip: %q", creds.ThingiverseToken)
+	}
+	if err := svc.DeleteThingiverseToken(context.Background(), userID); err != nil {
+		t.Fatal(err)
+	}
+	after, err := svc.ThingiverseCredentialStatus(context.Background(), userID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Configured {
+		t.Fatalf("token still configured: %+v", after)
+	}
+}
