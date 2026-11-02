@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1.8 — 2026-11-02
+
+### Fixes
+
+- Centered the CubbySlicer dropdown trigger label so the **Slice in CubbySlicer** action aligns with the other model-page actions
+- Rebuilt the embedded web bundle with the fixed trigger styling
+
 ## v0.1.7 — 2026-10-30
 
 ### Fixes
