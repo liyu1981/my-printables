@@ -305,7 +305,7 @@ func statusError(resp *http.Response, contentType string, body []byte) error {
 		e.RetryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 		return e
 	case http.StatusForbidden, http.StatusServiceUnavailable:
-		if isChallenge(contentType, text, resp.Header) {
+		if strings.Contains(strings.ToLower(contentType), "text/html") || isChallenge(contentType, text, resp.Header) {
 			return ErrBlocked
 		}
 		return newError("provider_forbidden", "The provider refused this request.", 502)

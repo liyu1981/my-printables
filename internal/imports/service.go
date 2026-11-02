@@ -77,6 +77,9 @@ func New(cfg *config.Config, st *store.Store, fs *storage.Store, log *slog.Logge
 		queue: make(chan string, 64), stop: make(chan struct{}),
 		sem: make(chan struct{}, 2), cancels: map[string]context.CancelFunc{},
 	}
+	if err != nil {
+		log.Warn("provider credentials disabled", "error", err)
+	}
 	s.providers[ProviderPrintables] = NewPrintablesProvider(client)
 	s.providers[ProviderThingiverse] = NewThingiverseProvider(client)
 	go s.recover()

@@ -17,6 +17,7 @@ and the administrative CLI.
 - **Slice in CubbySlicer** hand-off for STL, 3MF, OBJ, and STEP files, including private/members-only models
 - PDF, TXT, Markdown, and ZIP attachments for instructions, profiles, and documentation
 - Bulk folder import with recursive scanning, per-folder model creation, and a confirmation queue
+- One-link import from Printables and Thingiverse into a private draft, with attribution and license checks
 
 ### Library and social
 
@@ -106,6 +107,29 @@ Notes:
 - `/slicer/` is served with COOP/COEP headers and a relaxed WASM/worker CSP.
 - PLY, GLB/GLTF, and G-code are not supported as slicer inputs, so no Slice action is shown for them.
 - Model deletion remains a human-only action.
+
+## Import from Printables and Thingiverse
+
+Signed-in users can paste a public model link under **Import** (or open `/import?url=…`). The server reads the
+model metadata, creates a **private draft**, and redirects to the model page. Files download in the background;
+the page shows progress, retry, and cancel controls. Review the draft and publish it from the edit page when you
+are ready.
+
+- **Printables** works without an account or token. Only public models can be imported.
+- **Thingiverse** requires your own App Token. Create one at
+  <https://www.thingiverse.com/apps/create> and save it in **Settings → Thingiverse import token**. Each user has
+  their own token. Tokens are encrypted with AES-GCM using `APP_SECRET` or the generated `data/secret.key`
+  (mode `0600`); back up that key or re-enter the token after moving to a new data directory.
+- Thingiverse allows 300 API requests per 5 minutes. One model import uses a handful of requests.
+- **License checks:** CC0, CC BY, CC BY-SA, CC BY-NC, CC BY-ND, and their variants are importable.
+  “Personal use only” models import as private and cannot be published. Unknown, All Rights Reserved,
+  Standard Digital File License, and commercial-use-only licenses are blocked.
+- Supported model files are imported; G-code is skipped. Cover images are downloaded and resized, and
+  PDF/TXT/Markdown/ZIP attachments are included when the provider exposes them.
+- The source model, author, and license are shown on the imported model page.
+- **MakerWorld is not supported.** It has no public API, and its Terms of Use prohibit automated access and
+  scraping. Download MakerWorld files in a browser and use the normal upload flow instead.
+- Imports are one URL at a time; there is no bulk collection import.
 
 ## Docker
 

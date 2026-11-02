@@ -21,6 +21,7 @@ export function ImportBanner({ modelId, canEdit, onDone }: { modelId: string; ca
   const [state, setState] = useState<ImportState | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
+  const [tick, setTick] = useState(0)
   const notified = useRef('')
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function ImportBanner({ modelId, canEdit, onDone }: { modelId: string; ca
     }
     load()
     return () => { cancelled = true; if (timer) window.clearTimeout(timer) }
-  }, [modelId, canEdit, onDone])
+  }, [modelId, canEdit, onDone, tick])
 
   if (!canEdit || !state?.job) return null
   const job = state.job
@@ -62,6 +63,7 @@ export function ImportBanner({ modelId, canEdit, onDone }: { modelId: string; ca
     try {
       await retryImport(job.id, auth.csrf)
       setState((prev) => prev ? { ...prev, job: { ...prev.job!, status: 'queued', stage: 'queued', completedFiles: 0, bytesDone: 0, errorCode: '', errorMessage: '' } } : prev)
+      setTick((n) => n + 1)
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not retry the import.')
     } finally { setBusy('') }

@@ -65,6 +65,23 @@ Base path: `/api`. Authenticated mutations require a session cookie plus `X-CSRF
 | GET | `/creators` |
 | GET | `/stats` |
 
+## Imports
+
+| Method | Path |
+|---|---|
+| POST | `/import/preview` (body `{"url": "…"}`) |
+| POST | `/imports` (body `{"url": "…"}`) |
+| GET | `/imports` |
+| GET | `/imports/{id}` |
+| POST | `/imports/{id}/retry` |
+| DELETE | `/imports/{id}` (cancel) |
+| GET | `/models/{id}/import` |
+| GET/PUT/DELETE | `/provider-credentials/thingiverse` (PUT body `{"token": "…"}`) |
+
+Imports create a private draft, then a background job downloads files and images. `POST /imports` returns
+`{model, job}` immediately. Poll `/imports/{id}` or `/models/{id}/import` for progress. Provider credentials are
+per-user and encrypted at rest.
+
 ## Admin
 
 | Method | Path |

@@ -1,12 +1,12 @@
 import { useAtom } from 'jotai'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Check, Copy, KeyRound, Loader2, Trash2 } from 'lucide-react'
 import { authAtom } from '../atoms/auth'
 import { ErrorBox, Field, SuccessBox, TextArea, TextInput } from '../components/Form'
-import { ApiError, api, del, formatDate, patch, post, type User } from '../lib/api'
+import { ApiError, api, del, formatBytes, formatDate, patch, post, type User } from '../lib/api'
 import { FolderImport } from '../components/FolderImport'
-import { deleteThingiverseToken, getThingiverseCredential, saveThingiverseToken, type ThingiverseCredential } from '../lib/imports'
+import { deleteThingiverseToken, getThingiverseCredential, listImports, saveThingiverseToken, type ImportJob, type ThingiverseCredential } from '../lib/imports'
 
 type APIKey = { id: string; name: string; prefix: string; createdAt: number; lastUsedAt: number | null }
 
@@ -33,6 +33,7 @@ export function Settings() {
   const [thingiverseMsg, setThingiverseMsg] = useState('')
   const [thingiverseErr, setThingiverseErr] = useState('')
   const [thingiverseBusy, setThingiverseBusy] = useState(false)
+  const [imports, setImports] = useState<ImportJob[]>([])
 
   useEffect(() => {
     if (!auth.user) return
@@ -52,6 +53,7 @@ export function Settings() {
   useEffect(() => {
     if (!auth.user) return
     getThingiverseCredential().then(setThingiverse).catch(() => {})
+    listImports().then((r) => setImports(r.items)).catch(() => {})
   }, [auth.user?.id])
 
   if (!auth.user) return null
@@ -269,6 +271,32 @@ export function Settings() {
           <button className="btn-primary" disabled={thingiverseBusy || !thingiverseToken.trim()}>{thingiverseBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Save token'}</button>
           {thingiverse?.configured && <button type="button" className="btn-secondary" onClick={removeThingiverse} disabled={thingiverseBusy}><Trash2 className="h-4 w-4" /> Remove</button>}
         </form>
+      </section>
+
+      <section className="card-line mt-6 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-lg font-bold text-ink">Import history</h2>
+            <p className="mt-1 text-xs text-muted">Recent link imports. Failed imports can be retried from the model page.</p>
+          </div>
+          <Link to="/import" className="btn-secondary !min-h-8 !px-3 !text-[11px]">New import</Link>
+        </div>
+        <div className="mt-4 border border-line">
+          {imports.map((job) => (
+            <div key={job.id} className="flex flex-wrap items-center gap-3 border-b border-line px-3 py-3 last:border-0">
+              <span className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${job.status === 'succeeded' ? 'bg-success/15 text-ink' : job.status === 'failed' ? 'bg-danger/10 text-danger' : job.status === 'canceled' ? 'bg-canvas text-muted' : 'bg-brand-soft text-brand-strong'}`}>{job.status}</span>
+              <div className="min-w-0 flex-1">
+                <Link to={`/model/${job.modelId}/_`} className="block truncate text-sm font-semibold text-ink hover:text-brand-strong hover:underline">{job.sourceUrl}</Link>
+                <p className="text-[11px] text-muted">
+                  {job.provider} · {job.completedFiles}/{job.totalFiles} files{job.bytesDone > 0 ? ` · ${formatBytes(job.bytesDone)}` : ''} · {formatDate(job.createdAt)}
+                  {job.errorMessage ? ` · ${job.errorMessage}` : ''}
+                </p>
+              </div>
+              <Link to={`/model/${job.modelId}/_`} className="text-[11px] font-semibold text-brand-strong hover:underline">Open</Link>
+            </div>
+          ))}
+          {imports.length === 0 && <p className="p-4 text-xs text-muted">No imports yet.</p>}
+        </div>
       </section>
 
       <FolderImport />

@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- One-link import for public Printables models and Thingiverse models
+- Imports create a private draft immediately, then download files and images in the background
+- Model page shows import progress, with retry, cancel, and a review/publish link
+- Per-user Thingiverse App Token, validated on save and encrypted at rest
+- License normalization and enforcement: personal-use imports stay private and cannot be published
+- Import provenance (source, author, license) shown on the model page
+- Import limits: per-user rate limit, concurrent-job limit, max file count, max total size, and disk-space check
+- Admin settings for enabling imports and configuring import limits
+
+### Documentation
+
+- README section covering Printables/Thingiverse imports, token setup, license rules, and MakerWorld limitations
+- API overview updated with import and provider-credential endpoints
+
 ## v0.1.8 — 2026-11-02
 
 ### Fixes

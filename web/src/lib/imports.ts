@@ -113,6 +113,10 @@ export function getImportJob(jobId: string): Promise<ImportState> {
   return api<ImportState>(`/api/imports/${jobId}`)
 }
 
+export function listImports(): Promise<{ items: ImportJob[] }> {
+  return api<{ items: ImportJob[] }>('/api/imports')
+}
+
 export function retryImport(jobId: string, csrf: string): Promise<{ job: ImportJob }> {
   return post<{ job: ImportJob }>(`/api/imports/${jobId}/retry`, {}, csrf)
 }

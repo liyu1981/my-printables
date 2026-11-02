@@ -1,7 +1,7 @@
 import { AlertCircle, ArrowLeft, Check, ExternalLink, FileBox, Import as ImportIcon, KeyRound, Loader2, Lock } from 'lucide-react'
 import { useAtom } from 'jotai'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { authAtom } from '../atoms/auth'
 import { ApiError, formatBytes } from '../lib/api'
 import { previewImport, providerLabel, saveThingiverseToken, startImport, type ImportPreview } from '../lib/imports'
@@ -18,7 +18,8 @@ function hostProvider(value: string): 'printables' | 'thingiverse' | null {
 export function Import() {
   const [auth] = useAtom(authAtom)
   const navigate = useNavigate()
-  const [url, setUrl] = useState('')
+  const [params] = useSearchParams()
+  const [url, setUrl] = useState(params.get('url') ?? '')
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')

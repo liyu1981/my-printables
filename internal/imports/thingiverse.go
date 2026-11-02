@@ -229,6 +229,9 @@ func (p *ThingiverseProvider) files(ctx context.Context, thingID string, thing *
 				} else {
 					url = strings.TrimSpace(f.URL)
 				}
+				if strings.HasPrefix(url, "/") {
+					url = p.baseURL + url
+				}
 				add(f.Name, url, f.Size, auth)
 			}
 		}
