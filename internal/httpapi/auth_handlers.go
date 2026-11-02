@@ -663,6 +663,7 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 		"site_name": true, "registration_enabled": true, "email_verification_enabled": true,
 		"default_visibility": true, "require_login_to_browse": true, "max_upload_mb": true,
 		"allowed_formats": true, "featured_model_ids": true, "footer_text": true,
+		"import_enabled": true, "import_max_total_mb": true, "import_max_files": true,
 	}
 	updates := make(map[string]string, len(in))
 	for k, raw := range in {
@@ -691,6 +692,20 @@ func (s *Server) handleAdminUpdateSettings(w http.ResponseWriter, r *http.Reques
 			value = strconv.FormatInt(n, 10)
 		case "allowed_formats":
 			value = strings.ToLower(strings.TrimSpace(value))
+		case "import_max_total_mb":
+			n, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || n < 1 || n > 102400 {
+				writeErr(w, http.StatusBadRequest, "validation", "import_max_total_mb must be between 1 and 102400.")
+				return
+			}
+			value = strconv.FormatInt(n, 10)
+		case "import_max_files":
+			n, err := strconv.Atoi(value)
+			if err != nil || n < 1 || n > 200 {
+				writeErr(w, http.StatusBadRequest, "validation", "import_max_files must be between 1 and 200.")
+				return
+			}
+			value = strconv.Itoa(n)
 		}
 		updates[k] = value
 	}

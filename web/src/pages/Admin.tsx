@@ -120,6 +120,7 @@ export function Admin() {
         siteName: res.settings.site_name ?? prev.settings.siteName,
         footerText: res.settings.footer_text ?? prev.settings.footerText,
         registrationEnabled: res.settings.registration_enabled === 'true',
+        importEnabled: res.settings.import_enabled !== 'false',
         emailVerificationEnabled: res.settings.email_verification_enabled === 'true',
         requireLoginToBrowse: res.settings.require_login_to_browse === 'true',
         maxUploadMB: Number(res.settings.max_upload_mb ?? prev.settings.maxUploadMB),
@@ -291,6 +292,9 @@ export function Admin() {
               <option value="private">Private</option>
             </select>
           </Field>
+          <Field label="Import max total (MB)"><TextInput type="number" value={settings.import_max_total_mb ?? '2048'} onChange={(e) => setSetting('import_max_total_mb', e.target.value)} /></Field>
+          <Field label="Import max files"><TextInput type="number" value={settings.import_max_files ?? '50'} onChange={(e) => setSetting('import_max_files', e.target.value)} /></Field>
+          <label className="flex items-center gap-3 text-sm text-ink"><input type="checkbox" checked={settings.import_enabled !== 'false'} onChange={(e) => setBool('import_enabled', e.target.checked)} className="h-4 w-4 accent-brand" /> Enable link imports</label>
           <label className="flex items-center gap-3 text-sm text-ink"><input type="checkbox" checked={settings.registration_enabled === 'true'} onChange={(e) => setBool('registration_enabled', e.target.checked)} className="h-4 w-4 accent-brand" /> Open registration</label>
           <label className="flex items-center gap-3 text-sm text-ink"><input type="checkbox" checked={settings.require_login_to_browse === 'true'} onChange={(e) => setBool('require_login_to_browse', e.target.checked)} className="h-4 w-4 accent-brand" /> Require login to browse</label>
           <label className="flex items-center gap-3 text-sm text-ink"><input type="checkbox" checked={settings.email_verification_enabled === 'true'} onChange={(e) => setBool('email_verification_enabled', e.target.checked)} disabled={!smtpConfigured} className="h-4 w-4 accent-brand" /> Require email verification <span className="text-xs text-muted">{smtpConfigured ? '(SMTP configured)' : '(configure SMTP first)'}</span></label>

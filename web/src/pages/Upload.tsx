@@ -189,7 +189,7 @@ export function Upload() {
         {editing && <span className={`px-2 py-1 text-[11px] font-bold uppercase ${editing.status === 'published' ? 'bg-success/15 text-ink' : 'bg-warning/20 text-ink'}`}>{editing.status}</span>}
       </div>
       {error && <div className="mt-4"><ErrorBox>{error}</ErrorBox></div>}
-      {!editing && (
+      {!editing && auth.settings.importEnabled && (
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-brand/30 bg-brand-soft/50 px-4 py-3">
           <div>
             <p className="text-sm font-bold text-ink">Import from Printables or Thingiverse</p>

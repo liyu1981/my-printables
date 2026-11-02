@@ -23,6 +23,8 @@ import (
 	"myprintables/internal/store"
 )
 
+var errDuplicateFile = errors.New("duplicate file")
+
 const (
 	defaultMaxTotalMB = 2048
 	defaultMaxFiles   = 50
@@ -447,6 +449,10 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 	}
 	total := len(modelFiles) + len(attachmentFiles) + len(rm.Images)
 	_ = s.st.UpdateImportJob(ctx, job.ID, map[string]any{"stage": "downloading", "total_files": total})
+	if free, err := freeDiskBytes(s.cfg.DataDir); err == nil && free > 0 && free < 512<<20 {
+		fail("storage_full", "The data directory is almost full. Free some space and retry.")
+		return
+	}
 	staging := filepath.Join(s.cfg.DataDir, "tmp", "import-"+job.ID)
 	if err := os.MkdirAll(staging, 0o750); err != nil {
 		fail("storage_error", "Could not prepare import storage.")
@@ -485,6 +491,11 @@ func (s *Service) runJob(ctx context.Context, job store.ImportJob) {
 		}
 		size, err := s.storeRemoteModelFile(ctx, job, model, f, staging, fileHeaders(headers, f, creds), maxFile, sortOrder, firstFile)
 		if err != nil {
+			if errors.Is(err, errDuplicateFile) {
+				completed++
+				_ = s.st.UpdateImportJob(ctx, job.ID, map[string]any{"completed_files": completed})
+				continue
+			}
 			fail(errorCode(err), errorMessage(err))
 			return
 		}
@@ -559,6 +570,9 @@ func (s *Service) storeRemoteModelFile(ctx context.Context, job store.ImportJob,
 	}
 	if err := ValidateModelFile(path, format); err != nil {
 		return 0, newError("invalid_file", "The provider returned an invalid "+strings.ToUpper(format)+" file.", 400)
+	}
+	if exists, err := s.st.ModelFileSHAExists(ctx, model.ID, sum); err == nil && exists {
+		return 0, errDuplicateFile
 	}
 	fileID := store.NewID()
 	ext := strings.ToLower(filepath.Ext(name))
@@ -687,6 +701,9 @@ func (s *Service) storeArchive(ctx context.Context, job store.ImportJob, model s
 				*bytesDone += info.Size()
 			}
 			if err := s.storeLocalModelFile(ctx, model, path, name, format, *sortOrder, *firstFile); err != nil {
+				if errors.Is(err, errDuplicateFile) {
+					continue
+				}
 				return count, err
 			}
 			*sortOrder = *sortOrder + 1
@@ -723,6 +740,9 @@ func (s *Service) storeLocalModelFile(ctx context.Context, model store.Model, pa
 	sum, err := fileSHA256(path)
 	if err != nil {
 		return err
+	}
+	if exists, err := s.st.ModelFileSHAExists(ctx, model.ID, sum); err == nil && exists {
+		return errDuplicateFile
 	}
 	fileID := store.NewID()
 	ext := strings.ToLower(filepath.Ext(name))

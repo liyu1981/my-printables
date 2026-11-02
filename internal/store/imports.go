@@ -204,6 +204,14 @@ func (s *Store) ModelImportBySource(ctx context.Context, ownerID, provider, exte
 
 // ClearModelMedia removes files, images, and attachments from a draft and
 // returns their storage paths. Used before retrying an import.
+// ModelFileSHAExists reports whether a file with the same content already
+// exists on the model.
+func (s *Store) ModelFileSHAExists(ctx context.Context, modelID, sha string) (bool, error) {
+	var n int
+	err := s.DB.QueryRowContext(ctx, `SELECT COUNT(*) FROM model_files WHERE model_id = ? AND sha256 = ?`, modelID, sha).Scan(&n)
+	return n > 0, err
+}
+
 func (s *Store) ClearModelMedia(ctx context.Context, modelID string) ([]string, error) {
 	m, err := s.ModelByID(ctx, modelID, "")
 	if err != nil {

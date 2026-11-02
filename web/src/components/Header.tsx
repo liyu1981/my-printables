@@ -92,7 +92,7 @@ export function Header() {
             <Link to="/upload" className="btn-outline hidden sm:inline-flex">
               + Create
             </Link>
-            {auth.user && <Link to="/import" className="btn-outline hidden sm:inline-flex">Import</Link>}
+            {auth.user && auth.settings.importEnabled && <Link to="/import" className="btn-outline hidden sm:inline-flex">Import</Link>}
             {auth.user ? (
               <button
                 type="button"
@@ -144,7 +144,7 @@ export function Header() {
               {[
                 ...nav,
                 { to: '/upload', label: 'Upload' },
-                ...(auth.user ? [{ to: '/import', label: 'Import' }] : []),
+                ...(auth.user && auth.settings.importEnabled ? [{ to: '/import', label: 'Import' }] : []),
                 ...(auth.user ? [{ to: '/settings', label: 'Settings' }] : [{ to: '/login', label: 'Login' }]),
                 ...(auth.user?.role === 'admin' ? [{ to: '/admin', label: 'Admin' }] : []),
               ].map((item) => (

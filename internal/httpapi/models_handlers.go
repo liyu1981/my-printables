@@ -275,6 +275,18 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "validation", msg)
 		return
 	}
+	if status == "published" || vis != "private" {
+		if imp, err := s.st.ModelImportByModelID(r.Context(), id); err == nil && !imp.PublishAllowed {
+			writeErr(w, http.StatusForbidden, "license_restricted", "This import's license allows a private copy only, so it cannot be published.")
+			return
+		}
+	}
+	if status == "published" {
+		if job, err := s.st.LatestImportForModel(r.Context(), id); err == nil && (job.Status == "queued" || job.Status == "running") {
+			writeErr(w, http.StatusConflict, "import_in_progress", "Wait for the import to finish before publishing.")
+			return
+		}
+	}
 	if len(fields) == 0 && in.Tags == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"model": m})
 		return
