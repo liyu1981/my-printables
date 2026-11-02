@@ -19,6 +19,7 @@ export type SiteSettings = {
   maxUploadMB: number
   allowedFormats: string
   footerText: string
+  importEnabled: boolean
   version: string
 }
 

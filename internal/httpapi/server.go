@@ -14,6 +14,7 @@ import (
 
 	"myprintables/internal/config"
 	"myprintables/internal/email"
+	"myprintables/internal/imports"
 	"myprintables/internal/mcpserver"
 	"myprintables/internal/storage"
 	"myprintables/internal/store"
@@ -28,10 +29,16 @@ type Server struct {
 	limiter *rateLimiter
 	fs      *storage.Store
 	mcp     http.Handler
+	imp     *imports.Service
 }
 
 func New(cfg *config.Config, st *store.Store, log *slog.Logger) *Server {
-	return &Server{cfg: cfg, st: st, log: log, mail: email.New(*cfg, log), limiter: newRateLimiter(), fs: storage.New(cfg.DataDir), mcp: mcpserver.NewHTTP(*cfg, st, log)}
+	fs := storage.New(cfg.DataDir)
+	return &Server{
+		cfg: cfg, st: st, log: log, mail: email.New(*cfg, log), limiter: newRateLimiter(),
+		fs: fs, mcp: mcpserver.NewHTTP(*cfg, st, log),
+		imp: imports.New(cfg, st, fs, log),
+	}
 }
 
 func (s *Server) Handler() http.Handler {
@@ -57,6 +64,7 @@ func (s *Server) Handler() http.Handler {
 		api.Get("/site", s.handleSite)
 		s.mountAuth(api)
 		s.mountModels(api)
+		s.mountImports(api)
 		s.mountSocial(api)
 		api.NotFound(func(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusNotFound, "not_found", "not found")
@@ -84,6 +92,7 @@ func (s *Server) handleSite(w http.ResponseWriter, r *http.Request) {
 		"siteName":                 settings["site_name"],
 		"registrationEnabled":      settings["registration_enabled"] == "true",
 		"emailVerificationEnabled": settings["email_verification_enabled"] == "true",
+		"importEnabled":            settings["import_enabled"] != "false",
 		"version":                  Version,
 	})
 }

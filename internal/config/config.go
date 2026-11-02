@@ -32,6 +32,7 @@ type Config struct {
 
 	MCPEnabled bool
 	MCPToken   string
+	SecretKey  string
 
 	JSON bool
 }
@@ -59,6 +60,7 @@ func Load() (Config, error) {
 		SMTPTLS:                  getBool("SMTP_TLS", true),
 		MCPEnabled:               getBool("MCP_ENABLED", false),
 		MCPToken:                 getString("MCP_TOKEN", ""),
+		SecretKey:                getString("APP_SECRET", ""),
 	}
 	if c.DataDir == "" {
 		c.DataDir = "./data"

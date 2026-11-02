@@ -1,13 +1,14 @@
 import { FileBox, FileText, ImagePlus, Loader2, Trash2, Upload as UploadIcon, X } from 'lucide-react'
 import { useAtom } from 'jotai'
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import { authAtom } from '../atoms/auth'
 import { ErrorBox } from '../components/Form'
 import { DropZone } from '../components/DropZone'
 import { ApiError, del, formatBytes, patch, post } from '../lib/api'
 import { uploadWithProgress } from '../lib/upload'
 import { getCategories, getModel, type Category, type Model } from '../lib/models'
+import { getImportState, type ImportProvenance } from '../lib/imports'
 import { renderCover } from '../lib/render-cover'
 import { ATTACHMENT_ACCEPT, ATTACHMENT_EXT, ATTACHMENT_FORMAT_LABEL, IMAGE_ACCEPT, IMAGE_EXT, IMAGE_FORMAT_LABEL, MODEL_ACCEPT, MODEL_EXT, MODEL_FORMAT_LABEL, extensionOf, formatOf } from '../lib/model-files'
 
@@ -53,6 +54,7 @@ export function Upload() {
   const [attachmentDropError, setAttachmentDropError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(!!editId)
+  const [importInfo, setImportInfo] = useState<ImportProvenance | null>(null)
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => {})
@@ -71,6 +73,7 @@ export function Upload() {
       setExistingFiles(model.files ?? [])
       setExistingImages(model.images ?? [])
       setExistingAttachments(model.attachments ?? [])
+      getImportState(model.id).then((s) => setImportInfo(s.import)).catch(() => {})
     }).catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load model.')).finally(() => setLoading(false))
   }, [editId])
 
@@ -186,6 +189,23 @@ export function Upload() {
         {editing && <span className={`px-2 py-1 text-[11px] font-bold uppercase ${editing.status === 'published' ? 'bg-success/15 text-ink' : 'bg-warning/20 text-ink'}`}>{editing.status}</span>}
       </div>
       {error && <div className="mt-4"><ErrorBox>{error}</ErrorBox></div>}
+      {!editing && (
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border border-brand/30 bg-brand-soft/50 px-4 py-3">
+          <div>
+            <p className="text-sm font-bold text-ink">Import from Printables or Thingiverse</p>
+            <p className="mt-0.5 text-xs text-muted">Paste a model link; it starts as a private draft you can review.</p>
+          </div>
+          <Link to="/import" className="btn-secondary !min-h-8 !px-3 !text-[11px]">Import from link</Link>
+        </div>
+      )}
+      {editing && importInfo && (
+        <div className="mt-5 border border-line bg-canvas px-4 py-3 text-xs leading-5 text-muted">
+          Imported from <span className="font-semibold text-ink">{importInfo.provider}</span>
+          {importInfo.authorName ? <> by <span className="font-semibold text-ink">{importInfo.authorName}</span></> : null}
+          {importInfo.licenseRaw ? <> · {importInfo.licenseRaw}</> : null}
+          {!importInfo.publishAllowed && <span className="mt-1 block font-semibold text-danger">This license allows a private copy only, so publishing is disabled.</span>}
+        </div>
+      )}
       {loading ? <p className="mt-8 text-sm text-muted">Loading…</p> : (
         <form className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1fr)_320px]" onSubmit={(e) => submit(e, false)}>
           <div className="space-y-6">
@@ -282,7 +302,8 @@ export function Upload() {
               Files are stored in the configured data directory. Images are re-encoded and resized automatically.
             </div>
             <button type="submit" className="btn-secondary w-full" disabled={busy}>{busy ? <><Loader2 className="h-4 w-4 animate-spin" /> Saving…</> : 'Save draft'}</button>
-            <button type="button" className="btn-primary w-full" disabled={busy} onClick={(e) => submit(e, true)}>{busy ? 'Uploading…' : 'Publish model'}</button>
+            <button type="button" className="btn-primary w-full" disabled={busy || (!!importInfo && !importInfo.publishAllowed)} onClick={(e) => submit(e, true)}>{busy ? 'Uploading…' : 'Publish model'}</button>
+            {importInfo && !importInfo.publishAllowed && <p className="text-[10px] leading-4 text-muted">Publishing is disabled by the imported model's license.</p>}
           </aside>
         </form>
       )}

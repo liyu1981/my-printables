@@ -1,6 +1,6 @@
 import { Bookmark, Box, ChevronDown, ChevronLeft, ChevronRight, Download, Eye, FileBox, FileText, FolderPlus, Heart, Pencil, Scissors, Share2, Trash2 } from 'lucide-react'
 import { useAtom } from 'jotai'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeSanitize from 'rehype-sanitize'
@@ -12,6 +12,8 @@ import { getModelCollections, type Collection } from '../lib/social'
 import { RatingInput } from '../components/RatingInput'
 import { Comments } from '../components/Comments'
 import { AddToCollection } from '../components/AddToCollection'
+import { ImportBanner } from '../components/ImportBanner'
+import { providerLabel, type ImportProvenance } from '../lib/imports'
 
 const ModelViewer = lazy(() => import('../components/viewer/ModelViewer'))
 const ModelPreview = lazy(() => import('../components/viewer/ModelPreview'))
@@ -45,16 +47,26 @@ export function ModelDetail() {
   const [busy, setBusy] = useState('')
   const [viewerOpen, setViewerOpen] = useState(false)
   const [viewerFileId, setViewerFileId] = useState('')
+  const [importInfo, setImportInfo] = useState<ImportProvenance | null>(null)
 
   useEffect(() => {
     setDetail(null)
     setError('')
     getModel(id).then((d) => {
       setDetail(d)
+      setImportInfo(d.import ?? null)
       setGalleryIndex(0)
       fetch(`/api/models/${d.model.id}/related`).then((r) => r.json()).then((x) => setRelated(x.items ?? [])).catch(() => {})
       getModelCollections(d.model.id).then((x) => setCollections(x.items)).catch(() => {})
     }).catch((err) => setError(err instanceof ApiError ? err.message : 'Could not load model.'))
+  }, [id])
+
+  useEffect(() => {
+    setImportInfo(null)
+  }, [id])
+
+  const refreshDetail = useCallback(async () => {
+    try { setDetail(await getModel(id)) } catch { /* keep the current view */ }
   }, [id])
 
   useEffect(() => {
@@ -109,6 +121,8 @@ export function ModelDetail() {
         {m.categorySlug && <Link to={`/models?category=${m.categorySlug}`} className="rounded-[2px] border border-line bg-surface px-2 py-1 hover:text-ink">‹ {m.categoryName}</Link>}
         {m.tags?.map((t) => <Link key={t.id} to={`/tags/${t.slug}`} className="rounded-[2px] border border-line bg-surface px-2 py-1 hover:text-ink">#{t.name}</Link>)}
       </div>
+
+      <ImportBanner modelId={m.id} canEdit={canEdit} onDone={refreshDetail} />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
         <div>
@@ -176,6 +190,13 @@ export function ModelDetail() {
               )}
               {m.license && <div className="mt-8 border-t border-line pt-5 text-xs"><span className="text-muted">License:</span> <span className="font-semibold text-ink">{m.license}</span></div>}
               {m.sourceUrl && <div className="mt-2 text-xs"><span className="text-muted">Source:</span> <a href={m.sourceUrl} target="_blank" rel="noopener noreferrer" className="text-brand-strong hover:underline">{m.sourceUrl}</a></div>}
+              {importInfo && (
+                <div className="mt-2 text-xs text-muted">
+                  Imported from <a href={importInfo.sourceUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-strong hover:underline">{providerLabel(importInfo.provider)}</a>
+                  {importInfo.authorName ? <> by {importInfo.authorUrl ? <a href={importInfo.authorUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-ink hover:underline">{importInfo.authorName}</a> : <span className="font-semibold text-ink">{importInfo.authorName}</span>}</> : null}
+                  {importInfo.licenseRaw ? <> · {importInfo.licenseUrl ? <a href={importInfo.licenseUrl} target="_blank" rel="noopener noreferrer" className="hover:underline">{importInfo.licenseRaw}</a> : importInfo.licenseRaw}</> : null}
+                </div>
+              )}
             </div>
           )}
 

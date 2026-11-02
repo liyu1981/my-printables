@@ -17,6 +17,7 @@ const emptySettings: SiteSettings = {
   maxUploadMB: 1024,
   allowedFormats: MODEL_FORMATS.join(','),
   footerText: 'Self-hosted 3D model library.',
+  importEnabled: true,
   version: 'dev',
 }
 

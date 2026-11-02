@@ -70,7 +70,7 @@ export type Model = {
   tags?: Tag[]
 }
 export type ModelPage = { items: Model[]; page: number; perPage: number; total: number; totalPages: number }
-export type ModelDetail = { model: Model; canEdit: boolean }
+export type ModelDetail = { model: Model; canEdit: boolean; import?: import('./imports').ImportProvenance | null }
 
 export function imageUrl(modelId: string, imageId: string, variant: 'thumb' | 'large' | 'original' = 'large') {
   return `/api/models/${modelId}/images/${imageId}/${variant}`

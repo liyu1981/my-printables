@@ -128,10 +128,14 @@ func (s *Server) handleGetModel(w http.ResponseWriter, r *http.Request) {
 	}
 	s.st.IncrementView(r.Context(), m.ID)
 	u := currentUser(r)
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"model":   m,
 		"canEdit": u != nil && (u.ID == m.OwnerID || u.Role == "admin"),
-	})
+	}
+	if imp, err := s.st.ModelImportByModelID(r.Context(), m.ID); err == nil {
+		resp["import"] = imp
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleRelated(w http.ResponseWriter, r *http.Request) {

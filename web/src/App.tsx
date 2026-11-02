@@ -10,6 +10,7 @@ import { Browse } from './pages/Browse'
 import { CollectionDetail } from './pages/CollectionDetail'
 import { Collections } from './pages/Collections'
 import { Home } from './pages/Home'
+import { Import } from './pages/Import'
 import { Login } from './pages/Login'
 import { ModelDetail } from './pages/ModelDetail'
 import { Placeholder } from './pages/Placeholder'
@@ -69,6 +70,7 @@ export function App() {
           <Route path="/tags" element={<Tags />} />
           <Route path="/tags/:slug" element={<TagPage />} />
           <Route path="/upload" element={<RequireAuth><Upload /></RequireAuth>} />
+          <Route path="/import" element={<RequireAuth><Import /></RequireAuth>} />
           <Route path="*" element={<Placeholder title="Page not found" note="The page you requested does not exist." />} />
         </Routes>
       </div>
