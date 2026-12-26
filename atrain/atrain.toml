@@ -1,0 +1,79 @@
+manifest_version = 1
+
+[[authors]]
+name = "Yu Li"
+email = "liyu1981@gmail.com"
+hash = "8c74fff3"
+
+[project]
+name = "my-printables"
+description = ""
+repository = "https://github.com/liyu1981/my-printables"
+license = ""
+
+[tool]
+schema_version = 1
+min_version = "0.1.0"
+created_at = "2026-12-10T00:00:00Z"
+
+[archive]
+shard_dir = "atrain/shards"
+media_dir = "atrain/media"
+index_file = "atrain/atrain.index.jsonl"
+sessions_file = "atrain/atrain.sessions.jsonl"
+annotations_file = "atrain/annotations.jsonl"
+record_codec = "jsonl"
+compression = "zstd"
+zstd_level = 9
+zstd_long = 27
+dictionary = "dict/atrain-v1.zdict"
+
+[seal]
+shard_target_uncompressed_bytes = 268435456
+shard_target_compressed_bytes = 67108864
+shard_hard_max_bytes = 268435456
+commit_absolute_max_bytes = 536870912
+seal_policy = "size"
+max_record_bytes = 8388608
+payload_chunk_bytes = 4194304
+
+[media]
+store_images = "separate"
+pack_target_bytes = 67108864
+pack_hard_max_bytes = 268435456
+
+[query]
+query_db = ".atrain/query.db"
+staging_dir = ".atrain/staging"
+cache_dir = ".atrain/cache"
+fts = "local"
+
+# Sources are per-committer, keyed by committer hash
+# blake3(name|email)[:8]. This archive's first committer (the git user that
+# ran init) is registered below; add other committers with `atrain setup register`.
+[sources.8c74fff3.pi]
+enabled = true
+root = "~/.pi/agent/sessions"
+# extra_roots = []  # legacy session stores adopted into this repo regardless
+                    # of cwd (e.g. a pre-rename project dir); picked up on
+                    # the next stage run automatically
+
+[sources.8c74fff3.pig]
+enabled = true
+root = "~/.pig/agent/sessions"
+
+[sources.8c74fff3.opencode]
+enabled = true
+db = "~/.local/share/opencode/opencode.db"
+# extra_roots = []  # legacy session cwd roots adopted regardless of repo root
+snapshot = "auto"
+
+[privacy]
+redact = true
+extra_patterns = []
+store_home_paths = true
+
+[git]
+lfs = true
+auto_push = false
+commit_prefix = "atrain: "

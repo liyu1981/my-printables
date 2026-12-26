@@ -1,0 +1,8 @@
+# Immutable archive shards (Git LFS). Plain text catalogs are NOT LFS-tracked:
+# atrain.toml, atrain/atrain.index.jsonl, atrain/atrain.sessions.jsonl,
+# atrain/annotations.jsonl, atrain/media.index.jsonl, dict/*.zdict, docs, and
+# code all stay in plain Git.
+/atrain/shards/**/*.jsonl.zst filter=lfs diff=lfs merge=lfs -text
+/atrain/shards/**/*.cbor.zst filter=lfs diff=lfs merge=lfs -text
+# Optional binary media packs (Git LFS)
+/atrain/media/**/*.pack.zst filter=lfs diff=lfs merge=lfs -text

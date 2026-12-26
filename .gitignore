@@ -17,3 +17,9 @@ pnpm-debug.log*
 /third_party/cubbyslicer/node_modules/
 /third_party/cubbyslicer/dist/
 /third_party/cubbyslicer/public/wasm/
+
+# atrain local state
+/.atrain/
+*.db-wal
+*.db-shm
+
